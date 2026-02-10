@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { api } from "@/lib/api";
 import { Grid as GridType, Bot, Order, SimulationStatus } from "@/lib/types";
 import Grid from "@/components/Grid";
@@ -20,6 +20,10 @@ export default function Home() {
   const [selectedRestaurant, setSelectedRestaurant] = useState<number>(1);
   const [selectedDelivery, setSelectedDelivery] = useState<number>(1);
   const [autoRun, setAutoRun] = useState(false);
+  const [simulationLog, setSimulationLog] = useState<string[]>([]);
+
+  // Ref for the simulation log div
+  const simulationLogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.getGrid().then(setGrid);
@@ -38,6 +42,10 @@ export default function Home() {
         if (mounted) {
           setBots(botsData.bots || []);
           setOrders(ordersData);
+          // Only update status if it has changed to avoid unnecessary re-renders and log entries
+          if (status?.is_running !== statusData.is_running) {
+            setSimulationLog(prev => [...prev, `${new Date().toLocaleTimeString()}: Simulation ${statusData.is_running ? 'started' : 'stopped'}.`]);
+          }
           setStatus(statusData);
         }
       } catch (e) { console.error(e); }
@@ -45,7 +53,13 @@ export default function Home() {
     fetchData();
     const interval = setInterval(fetchData, 1000);
     return () => { mounted = false; clearInterval(interval); };
-  }, []);
+  }, [status?.is_running]); // Depend on status.is_running to log changes
+
+  useEffect(() => {
+    if (simulationLogRef.current) {
+      simulationLogRef.current.scrollTop = simulationLogRef.current.scrollHeight;
+    }
+  }, [simulationLog]);
 
   useEffect(() => {
     if (!autoRun) return;
@@ -55,8 +69,28 @@ export default function Home() {
 
   const handleCreateOrder = async () => {
     await api.createOrder(selectedRestaurant, selectedDelivery);
+    setSimulationLog(prev => [...prev, `${new Date().toLocaleTimeString()}: Order created for restaurant ${selectedRestaurant} to delivery point ${selectedDelivery}.`]);
   };
 
+  const handleStartSimulation = async () => {
+    await api.start();
+    setSimulationLog(prev => [...prev, `${new Date().toLocaleTimeString()}: Simulation START command issued.`]);
+  };
+
+  const handleStopSimulation = async () => {
+    await api.stop();
+    setSimulationLog(prev => [...prev, `${new Date().toLocaleTimeString()}: Simulation STOP command issued.`]);
+  };
+
+  const handleResetSimulation = async () => {
+    await api.reset();
+    setSimulationLog(prev => [...prev, `${new Date().toLocaleTimeString()}: Simulation RESET command issued.`]);
+  };
+
+  const handleTickSimulation = async () => {
+    await api.tick();
+    setSimulationLog(prev => [...prev, `${new Date().toLocaleTimeString()}: Simulation TICK command issued.`]);
+  };
 
 
   if (!grid) return (
@@ -92,21 +126,37 @@ export default function Home() {
 
           {/* Controls Panel */}
           <div className="flex-1 space-y-5 min-w-[340px]">
-            
+
             {/* Simulation Control */}
             <div className="p-5 rounded-2xl bg-[#12121a] border border-[#1e1e2e]">
               <h2 className="text-sm font-medium text-gray-400 mb-4">Simulation Control</h2>
               <div className="flex gap-2 flex-wrap">
-                <button onClick={() => api.start()} className="px-4 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/30 text-sm transition">
+                <button
+                  onClick={handleStartSimulation}
+                  className={`px-4 py-2 rounded-lg text-sm transition ${
+                    status?.is_running
+                      ? "bg-emerald-700/30 text-emerald-300 border-emerald-700/40 cursor-not-allowed"
+                      : "bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border-emerald-500/30"
+                  }`}
+                  disabled={status?.is_running}
+                >
                   ▶ Start
                 </button>
-                <button onClick={() => api.stop()} className="px-4 py-2 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30 text-sm transition">
+                <button
+                  onClick={handleStopSimulation}
+                  className={`px-4 py-2 rounded-lg text-sm transition ${
+                    !status?.is_running
+                      ? "bg-red-700/30 text-red-300 border-red-700/40 cursor-not-allowed"
+                      : "bg-red-500/20 hover:bg-red-500/30 text-red-400 border-red-500/30"
+                  }`}
+                  disabled={!status?.is_running}
+                >
                   ⏹ Stop
                 </button>
-                <button onClick={() => api.reset()} className="px-4 py-2 rounded-lg bg-gray-500/20 hover:bg-gray-500/30 text-gray-400 border border-gray-500/30 text-sm transition">
+                <button onClick={handleResetSimulation} className="px-4 py-2 rounded-lg bg-gray-500/20 hover:bg-gray-500/30 text-gray-400 border border-gray-500/30 text-sm transition">
                   ↺ Reset
                 </button>
-                <button onClick={() => api.tick()} className="px-4 py-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-400 border border-indigo-500/30 text-sm transition">
+                <button onClick={handleTickSimulation} className="px-4 py-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-400 border border-indigo-500/30 text-sm transition">
                   → Tick
                 </button>
                 <label className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1a1a24] cursor-pointer">
@@ -132,14 +182,24 @@ export default function Home() {
               )}
             </div>
 
+            {/* Simulation Log */}
+            <div className="p-5 rounded-2xl bg-[#12121a] border border-[#1e1e2e]">
+              <h2 className="text-sm font-medium text-gray-400 mb-4">Simulation Log</h2>
+              <div ref={simulationLogRef} className="h-40 overflow-y-auto bg-[#0a0a0f] rounded-lg p-3 text-xs font-mono text-gray-400">
+                {simulationLog.map((entry, index) => (
+                  <div key={index}>{entry}</div>
+                ))}
+              </div>
+            </div>
+
             {/* New Order */}
             <div className="p-5 rounded-2xl bg-[#12121a] border border-[#1e1e2e]">
               <h2 className="text-sm font-medium text-gray-400 mb-4">New Order</h2>
               <div className="flex gap-3 items-end">
                 <div className="flex-1">
                   <label className="text-xs text-gray-500 mb-1 block">Restaurant</label>
-                  <select 
-                    value={selectedRestaurant} 
+                  <select
+                    value={selectedRestaurant}
                     onChange={e => setSelectedRestaurant(Number(e.target.value))}
                     className="w-full bg-[#1a1a24] border border-[#2a2a3a] rounded-lg p-2.5 text-sm focus:outline-none focus:border-indigo-500/50"
                   >
@@ -152,8 +212,8 @@ export default function Home() {
                 </div>
                 <div className="flex-1">
                   <label className="text-xs text-gray-500 mb-1 block">Deliver to</label>
-                  <select 
-                    value={selectedDelivery} 
+                  <select
+                    value={selectedDelivery}
                     onChange={e => setSelectedDelivery(Number(e.target.value))}
                     className="w-full bg-[#1a1a24] border border-[#2a2a3a] rounded-lg p-2.5 text-sm focus:outline-none focus:border-indigo-500/50"
                   >
@@ -162,7 +222,7 @@ export default function Home() {
                     ))}
                   </select>
                 </div>
-                <button 
+                <button
                   onClick={handleCreateOrder}
                   className="px-5 py-2.5 rounded-lg bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white text-sm font-medium shadow-lg shadow-indigo-500/25 transition"
                 >
@@ -185,6 +245,11 @@ export default function Home() {
                         <span className="text-gray-300">{o.restaurant_name}</span>
                         <span className="text-gray-600 mx-1">→</span>
                         <span className="text-gray-400 font-mono">{o.delivery_address}</span>
+                        {o.bot_name && (
+                          <span className="ml-2 px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 text-xs">
+                            Bot {o.bot_name}
+                          </span>
+                        )}
                       </span>
                       <span className={`px-2 py-0.5 rounded text-xs border ${statusBadge(o.status)}`}>
                         {o.status}
@@ -198,18 +263,18 @@ export default function Home() {
             {/* Bots */}
             <div className="p-5 rounded-2xl bg-[#12121a] border border-[#1e1e2e]">
               <h2 className="text-sm font-medium text-gray-400 mb-4">Bots</h2>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                 {bots.map((b, i) => (
-                  <div 
-                    key={b.id} 
+                  <div
+                    key={b.id}
                     className={`text-center p-3 rounded-xl border transition-all ${
-                      b.status === "IDLE" 
-                        ? "bg-[#1a1a24] border-[#2a2a3a]" 
-                        : "bg-gradient-to-br " + BOT_COLORS[i % BOT_COLORS.length] + " border-white/20"
+                      b.status === "IDLE"
+                        ? "bg-[#1a1a24] border-[#2a2a3a]"
+                        : "bg-gradient-to-br " + BOT_COLORS[i % BOT_COLORS.length] + " border-white/20 shadow-lg"
                     }`}
                   >
                     <div className={`font-bold text-sm ${b.status === "IDLE" ? "text-gray-400" : "text-white"}`}>
-                      {b.id}
+                      Bot {b.id}
                     </div>
                     <div className={`text-[10px] mt-1 ${b.status === "IDLE" ? "text-gray-600" : "text-white/70"}`}>
                       {b.status}
@@ -217,6 +282,16 @@ export default function Home() {
                     <div className={`text-xs font-mono mt-0.5 ${b.status === "IDLE" ? "text-gray-500" : "text-white/80"}`}>
                       ({b.x},{b.y})
                     </div>
+                    {b.target && b.target.action && (
+                      <div className={`text-[10px] mt-1 ${b.status === "IDLE" ? "text-gray-600" : "text-white/70"}`}>
+                        {b.target.action === "pickup" ? "Picking up" : "Delivering"} Order #{b.target.order_id}
+                      </div>
+                    )}
+                    {b.active_orders > 0 && (
+                      <div className={`text-[10px] mt-1 ${b.status === "IDLE" ? "text-gray-600" : "text-white/70"}`}>
+                        Active Orders: {b.active_orders}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

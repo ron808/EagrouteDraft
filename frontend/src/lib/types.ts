@@ -28,6 +28,13 @@ export interface Node {
     current_node_id: number;
     x: number;
     y: number;
+    route: number[];
+    target: {
+      node_id: number;
+      action: "pickup" | "deliver";
+      order_id: number;
+    } | null;
+    active_orders: number;
   }
 
   export interface Order {

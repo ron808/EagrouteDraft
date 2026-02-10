@@ -53,12 +53,27 @@ export default function Grid({ nodes, restaurants, blockedEdges, bots }: GridPro
 
   return (
     <div className="inline-block rounded-2xl bg-gradient-to-br from-[#0d0d14] to-[#12121a] border border-[#1e1e2e] p-5 shadow-2xl">
-      <div
-        className="grid gap-1"
-        style={{ gridTemplateColumns: `repeat(${maxX - minX + 1}, ${CELL_SIZE}px)` }}
-      >
-        {rows.flatMap((row, rowIdx) =>
-          row.map((node, colIdx) => {
+      <div className="grid gap-1.5"
+        style={{
+          gridTemplateColumns: `auto repeat(${maxX - minX + 1}, ${CELL_SIZE}px) auto`
+        }}>
+        {/* Top-left corner (empty) */}
+        <div className="w-[20px] h-[20px]" />
+        {/* X-axis (column numbers) */}
+        {Array.from({ length: maxX - minX + 1 }).map((_, i) => (
+          <div key={`col-num-${i}`} className="text-gray-500 text-xs text-center pb-2">
+            {minX + i}
+          </div>
+        ))}
+        {/* Top-right corner (empty) */}
+        <div className="w-[20px] h-[20px]" />
+
+        {rows.flatMap((row, rowIdx) => [
+          // Y-axis (row number) - Left
+          <div key={`row-num-left-${rowIdx}`} className="text-gray-500 text-xs text-right pr-2 self-center">
+            {minY + rowIdx}
+          </div>,
+          ...row.map((node, colIdx) => {
             if (!node) {
               return (
                 <div
@@ -79,12 +94,12 @@ export default function Grid({ nodes, restaurants, blockedEdges, bots }: GridPro
                 className={`
                   relative rounded-lg border flex items-center justify-center
                   transition-all duration-300 ease-out
-                  ${bot 
-                    ? "border-white/30 shadow-lg scale-105 z-10" 
-                    : restaurant 
-                      ? "bg-orange-500/10 border-orange-500/30" 
-                      : isDelivery 
-                        ? "bg-emerald-500/10 border-emerald-500/20" 
+                  ${bot
+                    ? "border-white/30 shadow-lg scale-105 z-10"
+                    : restaurant
+                      ? "bg-orange-500/10 border-orange-500/30"
+                      : isDelivery
+                        ? "bg-emerald-500/10 border-emerald-500/20"
                         : "bg-[#111118] border-[#1a1a24] hover:border-[#2a2a3a]"
                   }
                 `}
@@ -108,8 +123,12 @@ export default function Grid({ nodes, restaurants, blockedEdges, bots }: GridPro
                 )}
               </div>
             );
-          })
-        )}
+          }),
+          // Y-axis (row number) - Right
+          <div key={`row-num-right-${rowIdx}`} className="text-gray-500 text-xs text-left pl-2 self-center">
+            {minY + rowIdx}
+          </div>,
+        ])}
       </div>
 
       {/* Legend */}
